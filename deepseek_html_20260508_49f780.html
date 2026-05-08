@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>MAX Messenger — по номеру телефона</title>
+    <!-- Firebase SDK (Compat) -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+    <!-- Fonts & Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #1e2a3a, #0f172a);
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        /* Контейнер приложения */
+        .app-wrapper {
+            width: 95%;
+            max-width: 1400px;
+            height: 90vh;
+            background: rgba(255,255,255,0.96);
+            border-radius: 32px;
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.3);
+            overflow: hidden;
+            backdrop-filter: blur(2px);
+        }
+        .app-container {
+            display: flex;
+            height: 100%;
+            width: 100%;
+        }
+        /* ========= SIDEBAR (контакты) ========= */
+        .sidebar {
+            width: 320px;
+            background: #ffffff;
+            border-right: 1px solid #eef2f6;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+        .sidebar-header {
+            padding: 24px 20px;
+            background: #fafcff;
+            border-bottom: 1px solid #eef2f6;
+        }
+        .sidebar-header h3 {
+            font-size: 1.6rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #2563eb, #7c3aed);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .current-user {
+            font-size: 0.85rem;
+            background: #f1f5f9;
+            padding: 6px 12px;
+            border-radius: 40px;
+            display: inline-block;
+            margin: 8px 0;
+            word-break: break-all;
+            font-family: monospace;
+        }
+        .logout-sidebar, .admin-btn {
+            border: none;
+            border-radius: 40px;
+            padding: 10px;
+            width: 100%;
+            margin: 6px 0;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .logout-sidebar {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+        .logout-sidebar:hover { background: #fecaca; transform: scale(0.97); }
+        .admin-btn {
+            background: #fef3c7;
+            color: #d97706;
+        }
+        .admin-btn:hover { background: #fde68a; }
+        .users-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+        }
+        .user-item {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 12px;
+            border-radius: 20px;
+            margin-bottom: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .user-item:hover { background: #f1f5f9; transform: translateX(4px); }
+        .user-item.active { background: #eef2ff; border-left: 4px solid #3b82f6; }
+        .user-avatar {
+            width: 48px;
+            height: 48px;
+            background: linear-gradient(145deg, #3b82f6, #a855f7);
+            border-radius: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 700;
+            font-size: 1.2rem;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+        }
+        .user-info { flex: 1; }
+        .user-name { font-weight: 600; color: #1e293b; }
+        .user-phone-small { font-size: 0.7rem; color: #94a3b8; font-family: monospace; }
+        .unread-badge {
+            background: #ef4444;
+            color: white;
+            border-radius: 30px;
+            padding: 2px 10px;
+            font-size: 0.75rem;
+            font-weight: bold;
+        }
+        /* ========= CHAT ========= */
+        .chat-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #fafcff;
+        }
+        .chat-header {
+            padding: 20px 28px;
+            background: white;
+            border-bottom: 1px solid #eef2f6;
+        }
+        .chat-header h2 { font-size: 1.3rem; font-weight: 600; color: #0f172a; display: flex; align-items: center; gap: 8px; }
+        .messages-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            background: #f9fafc;
+        }
+        .message {
+            max-width: 75%;
+            display: flex;
+            flex-direction: column;
+            animation: fadeInUp 0.2s ease;
+        }
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .message.outgoing { align-self: flex-end; }
+        .message.incoming { align-self: flex-start; }
+        .message-bubble {
+            padding: 12px 18px;
+            border-radius: 24px;
+            font-size: 0.95rem;
+            line-height: 1.4;
+            word-break: break-word;
+        }
+        .outgoing .message-bubble {
+            background: linear-gradient(125deg, #3b82f6, #6366f1);
+            color: white;
+            border-bottom-right-radius: 6px;
+        }
+        .incoming .message-bubble {
+            background: white;
+            border: 1px solid #e2e8f0;
+            color: #1e293b;
+            border-bottom-left-radius: 6px;
+        }
+        .message-meta {
+            font-size: 0.65rem;
+            margin-top: 4px;
+            padding: 0 10px;
+            color: #94a3b8;
+        }
+        .input-area {
+            padding: 20px 24px;
+            background: white;
+            border-top: 1px solid #eef2f6;
+            display: flex;
+            gap: 12px;
+            align-items: flex-end;
+        }
+        .input-area textarea {
+            flex: 1;
+            border: 1px solid #e2e8f0;
+            border-radius: 28px;
+            padding: 12px 18px;
+            font-family: inherit;
+            resize: none;
+            background: #f8fafc;
+        }
+        .input-area textarea:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
+        .send-btn {
+            background: linear-gradient(135deg, #10b981, #059669);
+            border: none;
+            border-radius: 40px;
+            padding: 12px 24px;
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+            width: auto;
+        }
+        /* Модалка запроса уведомлений (как в MAX) */
+        .permission-modal {
+            position: fixed;
+            top:0; left:0; width:100%; height:100%;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+        }
+        .permission-card {
+            background: white;
+            max-width: 400px;
+            width: 85%;
+            border-radius: 32px;
+            padding: 28px;
+            text-align: center;
+            animation: slideUp 0.3s;
+        }
+        .perm-allow { background: #3b82f6; color: white; border: none; padding: 10px 24px; border-radius: 40px; margin: 5px; cursor: pointer; }
+        .perm-deny { background: #e2e8f0; border: none; padding: 10px 24px; border-radius: 40px; cursor: pointer; }
+        /* Админ модалка */
+        .admin-modal {
+            display: none;
+            position: fixed;
+            top:0; left:0; width:100%; height:100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+        .admin-modal-content {
+            background: white;
+            border-radius: 32px;
+            width: 90%;
+            max-width: 500px;
+            padding: 24px;
+        }
+        .admin-user-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid #eef2f6;
+        }
+        @media (max-width: 700px) {
+            .sidebar { width: 85px; }
+            .sidebar .user-name, .sidebar .user-phone-small { display: none; }
+            .sidebar-header h3, .sidebar-header .current-user { display: none; }
+            .user-avatar { width: 42px; height: 42px; }
+        }
+    </style>
+</head>
+<body>
+<div class="app-wrapper">
+    <div class="app-container">
+        <!-- Левая панель: контакты -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h3><i class="fab fa-maxcdn"></i> MAX</h3>
+                <div class="current-user" id="sidebarUserPhone"></div>
+                <button id="sidebarLogoutBtn" class="logout-sidebar"><i class="fas fa-sign-out-alt"></i> Выйти</button>
+                <button id="openAdminBtn" class="admin-btn" style="display: none;"><i class="fas fa-crown"></i> Админ-панель</button>
+            </div>
+            <div class="users-list" id="usersListSidebar"><div style="padding:20px;">Загрузка контактов...</div></div>
+        </div>
+
+        <!-- Правая область: чат -->
+        <div class="chat-area">
+            <div class="chat-header" id="chatHeader"><h2><i class="fas fa-comments"></i> Выберите диалог</h2></div>
+            <div class="messages-container" id="messagesContainer"><div style="text-align:center; color:#94a3b8;"><i class="fas fa-arrow-left"></i> Выберите собеседника</div></div>
+            <div class="input-area" id="inputArea" style="display: none;">
+                <textarea id="messageInput" rows="1" placeholder="Сообщение..."></textarea>
+                <button id="sendMessageBtn" class="send-btn"><i class="fas fa-paper-plane"></i> Отправить</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="adminModal" class="admin-modal">
+    <div class="admin-modal-content">
+        <span style="float:right; cursor:pointer; font-size:24px;" id="closeAdminModal">&times;</span>
+        <h3>Управление пользователями</h3>
+        <div id="adminUsersList">Загрузка...</div>
+    </div>
+</div>
+
+<script>
+    // ---------- FIREBASE ----------
+    const firebaseConfig = {
+        apiKey: "AIzaSyA4VAplZnzQV8OluQ886u4bbExiTcbrko4",
+        authDomain: "dfssdf-7adc4.firebaseapp.com",
+        databaseURL: "https://dfssdf-7adc4-default-rtdb.firebaseio.com",
+        projectId: "dfssdf-7adc4",
+        storageBucket: "dfssdf-7adc4.firebasestorage.app",
+        messagingSenderId: "98793529452",
+        appId: "1:98793529452:web:311b38e8cbb0b3e889b849",
+        measurementId: "G-8W9NNVXW4E"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.database();
+
+    // ---------- Глобальные ----------
+    let currentUser = null;            // объект Firebase user
+    let selectedUserId = null;
+    let allUsers = {};                 // uid -> { phone, role }
+    let messagesUnread = {};
+    let messagesListener = null;
+    let notificationAsked = false;
+    let recaptchaVerifier = null;      // для phone auth
+    let confirmationResult = null;
+
+    // DOM элементы
+    const sidebarUserPhone = document.getElementById('sidebarUserPhone');
+    const usersListSidebar = document.getElementById('usersListSidebar');
+    const chatHeader = document.getElementById('chatHeader');
+    const messagesContainer = document.getElementById('messagesContainer');
+    const inputArea = document.getElementById('inputArea');
+    const messageInput = document.getElementById('messageInput');
+    const sendMessageBtn = document.getElementById('sendMessageBtn');
+    const sidebarLogoutBtn = document.getElementById('sidebarLogoutBtn');
+    const openAdminBtn = document.getElementById('openAdminBtn');
+    const adminModal = document.getElementById('adminModal');
+    const closeAdminModal = document.getElementById('closeAdminModal');
+    const adminUsersList = document.getElementById('adminUsersList');
+
+    // ---------- Вспомогательные функции ----------
+    function escapeHtml(str) { if(!str) return ''; return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]); }
+    function getInitials(phone) { return phone ? phone.slice(-2) : '?'; }
+    function formatPhone(phone) { return phone; }  // можно добавить маску
+    function getChatId(uid1, uid2) { return uid1 < uid2 ? `${uid1}_${uid2}` : `${uid2}_${uid1}`; }
+    function showMessage(text, isErr=false) { alert(text); }
+
+    // Запрос уведомлений (кастомное окно)
+    async function askNotificationPermission() {
+        return new Promise((resolve) => {
+            const modalDiv = document.createElement('div');
+            modalDiv.className = 'permission-modal';
+            modalDiv.innerHTML = `
+                <div class="permission-card">
+                    <i class="fas fa-bell"></i>
+                    <h3>Разрешить уведомления?</h3>
+                    <p>Получайте оповещения о новых сообщениях, даже если мессенджер не в фокусе.</p>
+                    <div><button class="perm-allow" id="permAllow">Да, включить</button>
+                    <button class="perm-deny" id="permDeny">Не сейчас</button></div>
+                </div>`;
+            document.body.appendChild(modalDiv);
+            document.getElementById('permAllow').onclick = () => {
+                modalDiv.remove();
+                Notification.requestPermission().then(p => resolve(p === 'granted'));
+            };
+            document.getElementById('permDeny').onclick = () => { modalDiv.remove(); resolve(false); };
+        });
+    }
+    async function initNotifications() {
+        if (!("Notification" in window)) return;
+        if (Notification.permission === 'granted') return true;
+        if (Notification.permission !== 'denied' && !notificationAsked) {
+            notificationAsked = true;
+            return await askNotificationPermission();
+        }
+        return false;
+    }
+    function showNativeNotification(title, body, tag) {
+        if (Notification.permission === 'granted' && document.visibilityState !== 'visible') {
+            new Notification(title, { body, icon: 'https://cdn-icons-png.flaticon.com/512/906/906377.png', tag });
+        }
+    }
+
+    // Загрузка списка контактов (все пользователи, кроме себя)
+    function loadUsersList() {
+        if (!currentUser) return;
+        const usersRef = db.ref('users');
+        usersRef.on('value', (snapshot) => {
+            const users = snapshot.val() || {};
+            allUsers = {};
+            let html = '';
+            for (const uid in users) {
+                const info = users[uid]?.info || {};
+                const phone = info.phone || 'Без номера';
+                const role = info.role || 'user';
+                if (uid === currentUser.uid) continue;
+                allUsers[uid] = { phone, role, uid };
+                const unreadCount = messagesUnread[uid] || 0;
+                html += `
+                    <div class="user-item" data-uid="${uid}">
+                        <div class="user-avatar">${getInitials(phone)}</div>
+                        <div class="user-info">
+                            <div class="user-name">${escapeHtml(phone)}</div>
+                            <div class="user-phone-small">${role === 'admin' ? '<i class="fas fa-shield-alt"></i> Админ' : 'Пользователь'}</div>
+                        </div>
+                        ${unreadCount > 0 ? `<div class="unread-badge">${unreadCount}</div>` : ''}
+                    </div>
+                `;
+            }
+            if (html === '') html = '<div style="padding:20px; text-align:center;">Нет других пользователей</div>';
+            usersListSidebar.innerHTML = html;
+            document.querySelectorAll('.user-item').forEach(el => {
+                el.addEventListener('click', () => selectUser(el.getAttribute('data-uid')));
+            });
+        });
+    }
+
+    function selectUser(uid) {
+        if (!currentUser || selectedUserId === uid) return;
+        if (messagesListener) messagesListener();
+        selectedUserId = uid;
+        const user = allUsers[uid];
+        if (!user) return;
+        chatHeader.innerHTML = `<h2><i class="fas fa-user-circle"></i> ${escapeHtml(user.phone)}</h2>`;
+        messagesContainer.innerHTML = '';
+        inputArea.style.display = 'flex';
+        markMessagesAsRead(uid);
+        loadMessages(uid);
+    }
+
+    async function markMessagesAsRead(otherUid) {
+        if (!currentUser) return;
+        await db.ref(`messages/${currentUser.uid}/${otherUid}/unread`).remove();
+        if (messagesUnread[otherUid]) { delete messagesUnread[otherUid]; loadUsersList(); }
+    }
+
+    function loadMessages(otherUid) {
+        const chatId = getChatId(currentUser.uid, otherUid);
+        const messagesRef = db.ref(`messages/${chatId}`);
+        messagesListener = messagesRef.on('child_added', (snapshot) => {
+            const msg = snapshot.val();
+            if (!msg) return;
+            if (msg.to === currentUser.uid || msg.from === currentUser.uid) {
+                appendMessage(msg);
+                if (msg.from === otherUid && msg.to === currentUser.uid && selectedUserId === otherUid) {
+                    markMessagesAsRead(otherUid);
+                }
+                if (msg.from !== currentUser.uid && document.visibilityState !== 'visible') {
+                    const senderPhone = allUsers[msg.from]?.phone || 'Неизвестный';
+                    showNativeNotification(`Сообщение от ${senderPhone}`, msg.text, msg.from);
+                }
+            }
+        });
+    }
+
+    function appendMessage(msg) {
+        const isOutgoing = msg.from === currentUser.uid;
+        const div = document.createElement('div');
+        div.className = `message ${isOutgoing ? 'outgoing' : 'incoming'}`;
+        div.innerHTML = `<div class="message-bubble">${escapeHtml(msg.text)}</div><div class="message-meta">${new Date(msg.timestamp).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</div>`;
+        messagesContainer.appendChild(div);
+        messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    }
+
+    async function sendMessageToUser(text) {
+        if (!currentUser || !selectedUserId) return;
+        const clean = text.trim();
+        if (!clean) return;
+        const chatId = getChatId(currentUser.uid, selectedUserId);
+        const message = { from: currentUser.uid, to: selectedUserId, text: clean, timestamp: Date.now(), read: false };
+        try {
+            await db.ref(`messages/${chatId}`).push(message);
+            await db.ref(`messages/${selectedUserId}/${currentUser.uid}/unread`).set(true);
+            messageInput.value = '';
+        } catch(err) { showMessage('Ошибка: '+err.message, true); }
+    }
+
+    function listenUnread() {
+        if (!currentUser) return;
+        const base = db.ref(`messages/${currentUser.uid}`);
+        base.on('child_added', (snapshot) => {
+            const senderId = snapshot.key;
+            if (senderId !== 'unread') {
+                const unreadFlag = db.ref(`messages/${currentUser.uid}/${senderId}/unread`);
+                unreadFlag.on('value', (snap) => {
+                    if (snap.val() === true) {
+                        messagesUnread[senderId] = (messagesUnread[senderId] || 0) + 1;
+                        loadUsersList();
+                        if (selectedUserId !== senderId && document.visibilityState !== 'visible') {
+                            const senderPhone = allUsers[senderId]?.phone || 'Кто-то';
+                            showNativeNotification(`Новое сообщение от ${senderPhone}`, 'У вас есть непрочитанное', senderId);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    // ---------- Админ-панель (управление ролями) ----------
+    function loadAdminUsers() {
+        db.ref('users').once('value', (snapshot) => {
+            const users = snapshot.val() || {};
+            let html = '';
+            for (const uid in users) {
+                const info = users[uid]?.info || {};
+                const phone = info.phone || 'No phone';
+                const role = info.role || 'user';
+                html += `<div class="admin-user-item">
+                            <div><strong>${escapeHtml(phone)}</strong><br><span style="font-size:0.7rem;">${uid.substr(0,6)}</span></div>
+                            <div>
+                                <select class="admin-role-select" data-uid="${uid}">
+                                    <option value="user" ${role==='user'?'selected':''}>Пользователь</option>
+                                    <option value="admin" ${role==='admin'?'selected':''}>Администратор</option>
+                                </select>
+                                <button class="admin-save-role" data-uid="${uid}">Сохранить</button>
+                            </div>
+                        </div>`;
+            }
+            adminUsersList.innerHTML = html;
+            document.querySelectorAll('.admin-save-role').forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    const targetUid = btn.getAttribute('data-uid');
+                    const newRole = document.querySelector(`.admin-role-select[data-uid="${targetUid}"]`).value;
+                    await db.ref(`users/${targetUid}/info/role`).set(newRole);
+                    showMessage('Роль обновлена');
+                });
+            });
+        });
+    }
+    async function checkAdminAndShowButton() {
+        if (!currentUser) return;
+        const snap = await db.ref(`users/${currentUser.uid}/info/role`).once('value');
+        openAdminBtn.style.display = snap.val() === 'admin' ? 'block' : 'none';
+    }
+
+    // ---------- АУТЕНТИФИКАЦИЯ ПО ТЕЛЕФОНУ (SMS) ----------
+    function setupRecaptcha() {
+        if (recaptchaVerifier) return recaptchaVerifier;
+        recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-container', { size: 'invisible' });
+        return recaptchaVerifier;
+    }
+
+    async function sendSmsCode(phoneNumber) {
+        const appVerifier = setupRecaptcha();
+        try {
+            confirmationResult = await auth.signInWithPhoneNumber(phoneNumber, appVerifier);
+            return true;
+        } catch(e) { alert('Ошибка отправки SMS: ' + e.message); return false; }
+    }
+
+    async function verifyCodeAndLogin(code) {
+        try {
+            const result = await confirmationResult.confirm(code);
+            const user = result.user;
+            const phone = user.phoneNumber;
+            // Проверяем, существует ли запись в БД
+            const userRef = db.ref(`users/${user.uid}/info`);
+            const snapshot = await userRef.once('value');
+            if (!snapshot.exists()) {
+                let role = 'user';
+                // можно задать номер для админа (замените на свой)
+                if (phone === '+79123456789') role = 'admin';
+                await userRef.set({ phone: phone, createdAt: Date.now(), role: role });
+                showMessage('Аккаунт создан!');
+            } else {
+                await userRef.update({ phone: phone }); // обновим на всякий
+            }
+            return true;
+        } catch(e) { alert('Неверный код: ' + e.message); return false; }
+    }
+
+    function showPhoneAuthDialog() {
+        // Кастомный диалог (простой prompt, но можно красиво оформить)
+        const phone = prompt('Введите номер телефона в формате +7XXXXXXXXXX:');
+        if (!phone) return;
+        sendSmsCode(phone).then(ok => {
+            if (ok) {
+                const code = prompt('Введите код из SMS:');
+                if (code) verifyCodeAndLogin(code);
+            }
+        });
+    }
+
+    // Инициализация после успешного входа
+    async function initApp(user) {
+        currentUser = user;
+        sidebarUserPhone.innerText = user.phoneNumber;
+        selectedUserId = null;
+        messagesUnread = {};
+        loadUsersList();
+        listenUnread();
+        await checkAdminAndShowButton();
+        chatHeader.innerHTML = '<h2><i class="fas fa-comments"></i> Выберите диалог</h2>';
+        messagesContainer.innerHTML = '<div style="text-align:center; color:#94a3b8;"><i class="fas fa-arrow-left"></i> Выберите собеседника</div>';
+        inputArea.style.display = 'none';
+        if (messagesListener) messagesListener();
+        initNotifications();
+    }
+
+    function logout() {
+        auth.signOut().then(() => { location.reload(); });
+    }
+
+    // Слушатель авторизации
+    auth.onAuthStateChanged(user => {
+        if (user) initApp(user);
+        else showPhoneAuthDialog();
+    });
+
+    // Обработчики
+    sendMessageBtn.addEventListener('click', () => { if(selectedUserId && messageInput.value.trim()) sendMessageToUser(messageInput.value); });
+    messageInput.addEventListener('keydown', (e) => { if(e.key==='Enter' && !e.shiftKey) { e.preventDefault(); sendMessageBtn.click(); } });
+    sidebarLogoutBtn.addEventListener('click', logout);
+    openAdminBtn.addEventListener('click', () => { loadAdminUsers(); adminModal.style.display = 'flex'; });
+    closeAdminModal.addEventListener('click', () => adminModal.style.display = 'none');
+    window.onclick = (e) => { if (e.target === adminModal) adminModal.style.display = 'none'; };
+    // Невидимый контейнер для recaptcha (добавляем в body)
+    const recaptchaDiv = document.createElement('div');
+    recaptchaDiv.id = 'recaptcha-container';
+    recaptchaDiv.style.position = 'fixed';
+    recaptchaDiv.style.bottom = '0';
+    recaptchaDiv.style.left = '0';
+    recaptchaDiv.style.opacity = '0';
+    recaptchaDiv.style.pointerEvents = 'none';
+    document.body.appendChild(recaptchaDiv);
+</script>
+</body>
+</html>
